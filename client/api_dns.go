@@ -25,6 +25,8 @@ type DNSRecord struct {
 	// TTL in seconds. Left out, a record set keeps its TTL, or gets 3600 when
 	// it is new. A PUT needs it on every record.
 	TTL int `json:"ttl,omitempty"`
+	// OldValue is the value to replace, only used by PATCH.
+	OldValue string `json:"old_value,omitempty"`
 	// spelling is Value as libdns-provider spells it, set when Value has the
 	// spelling of the API.
 	spelling string
@@ -66,6 +68,10 @@ func (r *DNSRecord) key() recordKey {
 	key.value = Canonical(r.Type, cmp.Or(r.spelling, r.Value))
 
 	return key
+}
+
+func sameSet(a, b *DNSRecord) bool {
+	return a.set() == b.set()
 }
 
 func sameValue(a, b *DNSRecord) bool {
@@ -165,7 +171,11 @@ func sameRecords(a, b []DNSRecord) bool {
 }
 
 // updateRecords applies the changes one record at a time, and leaves all other
-// records alone. A change of a value is a delete followed by an add.
+// records alone.
+//
+// A delete and a create of the same name and type are sent as one PATCH. The
+// remaining values are added before the remaining ones are deleted, so a record
+// set is never empty in between.
 func (a *ApiClient) updateRecords(ctx context.Context, zone string, changes provider.ChangeList) error {
 
 	var creates = creations(zone, changes)
@@ -181,12 +191,27 @@ func (a *ApiClient) updateRecords(ctx context.Context, zone string, changes prov
 		}
 	}
 
-	for _, record := range deletes {
-		err := a.mutate(ctx, zone, http.MethodDelete, &DNSRecord{Type: record.Type, Name: record.Name, Value: record.Value})
+	// Identical values are paired first: that is a change of TTL. Pairing them
+	// with another value could change one value into one that is still there.
+	for _, match := range []func(a, b *DNSRecord) bool{sameValue, sameSet} {
+		var rest []*DNSRecord
 
-		if err != nil && !errors.Is(err, ErrRecordNotFound) {
-			return err
+		for _, create := range creates {
+			i := slices.IndexFunc(deletes, func(old *DNSRecord) bool { return match(create, old) })
+
+			if i < 0 {
+				rest = append(rest, create)
+				continue
+			}
+
+			if err := a.update(ctx, zone, deletes[i], create); err != nil {
+				return err
+			}
+
+			deletes = slices.Delete(deletes, i, i+1)
 		}
+
+		creates = rest
 	}
 
 	for _, record := range creates {
@@ -203,7 +228,33 @@ func (a *ApiClient) updateRecords(ctx context.Context, zone string, changes prov
 		}
 	}
 
+	for _, record := range deletes {
+		err := a.mutate(ctx, zone, http.MethodDelete, &DNSRecord{Type: record.Type, Name: record.Name, Value: record.Value})
+
+		if err != nil && !errors.Is(err, ErrRecordNotFound) {
+			return err
+		}
+	}
+
 	return nil
+}
+
+// update changes the record old into record with one PATCH.
+func (a *ApiClient) update(ctx context.Context, zone string, old, record *DNSRecord) error {
+
+	var payload = *record
+	payload.OldValue = old.Value
+
+	if sameValue(old, record) {
+		// Without a TTL there is nothing to change.
+		if record.TTL == 0 || record.TTL == old.TTL {
+			return nil
+		}
+
+		payload.Value = old.Value
+	}
+
+	return a.mutate(ctx, zone, http.MethodPatch, &payload)
 }
 
 // useStored gives the records the name and value as the API has them. libdns and
@@ -251,7 +302,7 @@ func (a *ApiClient) spelled(record *DNSRecord) *DNSRecord {
 	return &ret
 }
 
-// mutate adds (POST) or deletes (DELETE) a single record.
+// mutate adds (POST), changes (PATCH) or deletes (DELETE) a single record.
 func (a *ApiClient) mutate(ctx context.Context, zone string, method string, record *DNSRecord) error {
 	return a.send(ctx, zone, method, map[string]any{"record": record})
 }

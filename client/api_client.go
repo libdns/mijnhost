@@ -40,7 +40,7 @@ func (c *ControleMode) UnmarshalJSON(b []byte) error {
 }
 
 const (
-	// RecordLevelControl adds and deletes records one at a time.
+	// RecordLevelControl adds, changes and deletes records one at a time.
 	RecordLevelControl ControleMode = iota
 	// FullZoneControl replaces the whole zone in a single call.
 	FullZoneControl

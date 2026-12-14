@@ -1,6 +1,6 @@
 // Package mijnhost implements the libdns interfaces for the mijn.host API.
 //
-// By default records are changed one at a time (POST and DELETE), so
+// By default records are changed one at a time (POST, PATCH and DELETE), so
 // records the provider was not asked to change are not touched. With
 // client.FullZoneControl the whole zone is replaced in one call instead. In
 // both modes a call with several records that fails returns no records, and with

@@ -18,7 +18,7 @@ JSON:
 
 | Mode | JSON value | Writes |
 | --- | --- | --- |
-| `client.RecordLevelControl` (default) | `0` | Records are added (`POST`) and deleted (`DELETE`) one at a time. |
+| `client.RecordLevelControl` (default) | `0` | Records are added (`POST`), changed (`PATCH`) and deleted (`DELETE`) one at a time. |
 | `client.FullZoneControl` | `1`, `"full_zone_control"` | The whole zone is replaced with one `PUT`. |
 
 ```go
@@ -32,9 +32,9 @@ The strings are lower case (`full_zone_control`, `full zone control`, `fullzone`
 and similar). Any other string selects record level control.
 
 With record level control, records the provider was not asked to change are not
-touched. A change is a delete followed by an add, so a record set can be empty
-in between. A call with several records is not atomic: when it fails, part of
-the changes may have been made.
+touched. A change of value is one `PATCH`, and new values are added before old
+ones are deleted, so a record set is never empty in between. A call with several
+records is not atomic: when it fails, part of the changes may have been made.
 
 Full zone control needs fewer requests, but writes every record of the zone back
 as it was read. A change made by another program in the meantime is lost. So is
@@ -48,6 +48,8 @@ In both modes:
 
 - Adding a value that already exists is an error, except for `_acme-challenge`
   TXT records, so that an interrupted certificate request can be tried again.
+- A record without a TTL keeps the TTL of its record set, or gets 3600 when the
+  set is new.
 - Reading a zone fails when it holds a record that `libdns` cannot parse.
 
 ## Example
