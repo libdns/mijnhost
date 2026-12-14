@@ -65,19 +65,20 @@ func (p *Provider) getClient() Client {
 }
 
 func (p *Provider) GetRecords(ctx context.Context, zone string) ([]libdns.Record, error) {
-	return provider.GetRecords(ctx, &p.mutex, p.getClient(), zone)
+	return restore(provider.GetRecords(ctx, &p.mutex, p.getClient(), zone))
 }
 
 func (p *Provider) AppendRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
-	return provider.AppendRecords(ctx, &p.mutex, p.getClient(), zone, recs)
+	return restore(provider.AppendRecords(ctx, &p.mutex, p.getClient(), zone, recs))
 }
 
 func (p *Provider) SetRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
-	return provider.SetRecords(ctx, &p.mutex, p.getClient(), zone, recs)
+	recs = normalize(recs)
+	return restore(provider.SetRecords(ctx, &p.mutex, p.getClient(), zone, recs))
 }
 
 func (p *Provider) DeleteRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
-	return provider.DeleteRecords(ctx, &p.mutex, p.getClient(), zone, recs)
+	return restore(provider.DeleteRecords(ctx, &p.mutex, p.getClient(), zone, normalize(recs)))
 }
 
 func (p *Provider) ListZones(ctx context.Context) ([]libdns.Zone, error) {

@@ -18,6 +18,16 @@ type DNSRecord struct {
 	TTL   int    `json:"ttl"`
 }
 
+// ServiceBindingRecord is an HTTPS or SVCB record with its value in one fixed
+// spelling. It has no Parse method, so libdns-provider does not turn it into a
+// libdns.ServiceBinding, which writes the parameters in random order and then
+// does not match anything.
+type ServiceBindingRecord libdns.RR
+
+func (s ServiceBindingRecord) RR() libdns.RR {
+	return libdns.RR(s)
+}
+
 func MarshallRRRecord(data *DNSRecord, zone string) *libdns.RR {
 	return &libdns.RR{
 		Name: libdns.RelativeName(data.Name, zone),
@@ -42,6 +52,10 @@ func MarshallDNSRecords(data *libdns.RR, zone string) *DNSRecord {
 		record.TTL = int(x)
 	} else {
 		record.TTL = 3600
+	}
+
+	if isServiceBinding(record.Type) {
+		record.Value = Canonical(record.Type, record.Value)
 	}
 
 	return record
@@ -102,7 +116,15 @@ func (a *ApiClient) GetDNSList(ctx context.Context, zone string) ([]libdns.Recor
 	var items = make([]libdns.Record, len(object.Data.Records))
 
 	for i, record := range object.Data.Records {
-		items[i] = MarshallRRRecord(record, zone)
+		rr := MarshallRRRecord(record, zone)
+
+		if isServiceBinding(rr.Type) {
+			rr.Data = Canonical(rr.Type, rr.Data)
+			items[i] = ServiceBindingRecord(*rr)
+			continue
+		}
+
+		items[i] = rr
 	}
 
 	return items, nil
