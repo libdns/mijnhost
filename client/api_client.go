@@ -14,30 +14,40 @@ import (
 
 func NewApiClient(x ApiClientConfig) *ApiClient {
 
-	var transporter = http.DefaultTransport
+	var (
+		transporter = http.DefaultTransport
+		pool        = clientutils.NewBufferPool()
+	)
 
 	if v, ok := x.(clientutils.DebugConfig); ok {
 		transporter = clientutils.NewDebugTransport(transporter, v)
 	}
 
+	transporter = clientutils.SetBufferPool(
+		clientutils.NewTransportHandler(
+			transporter,
+			clientutils.BaseURIModifier(x.GetBaseUri()),
+			clientutils.UserAgentModifier[ApiClient](x.GetUserAgent()),
+			clientutils.HeadersModifier(map[string][]string{
+				"Content-Type": {"application/json"},
+				"Accept":       {"application/json"},
+				"Api-Key":      {x.GetApiKey()},
+			}),
+		),
+		pool,
+	)
+
 	return &ApiClient{
+		buffer: pool,
 		client: &http.Client{
-			Transport: clientutils.NewTransportHandler(
-				transporter,
-				clientutils.BaseURIModifier(x.GetBaseUri()),
-				clientutils.UserAgentModifier[ApiClient](x.GetUserAgent()),
-				clientutils.JSONHeadersModifier(),
-				func(request *http.Request) error {
-					request.Header.Set("api-key", x.GetApiKey())
-					return nil
-				},
-			),
+			Transport: transporter,
 		},
 	}
 }
 
 type ApiClient struct {
 	client *http.Client
+	buffer *clientutils.BufferPool
 }
 
 func (a *ApiClient) toDnsPath(domain string) string {

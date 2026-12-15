@@ -1,7 +1,6 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -65,7 +64,9 @@ func (a *ApiClient) SetDNSList(ctx context.Context, zone string, changes provide
 		payload.Records = append(payload.Records, MarshallDNSRecords(record, zone))
 	}
 
-	var buf = new(bytes.Buffer)
+	var buf = a.buffer.Get()
+
+	defer buf.Close()
 
 	if err := json.NewEncoder(buf).Encode(payload); err != nil {
 		return nil, err
