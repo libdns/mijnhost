@@ -34,7 +34,7 @@ func newFake(t *testing.T, records ...client.DNSRecord) (*fakeAPI, *Provider) {
 		t.Fatal(err)
 	}
 
-	return fake, &Provider{ApiKey: "test", BaseUri: (*ApiBaseUri)(base)}
+	return fake, &Provider{ApiKey: "test", BaseUri: (*ApiBaseUri)(base), ClientControl: client.FullZoneControl}
 }
 
 func reply(w http.ResponseWriter, code int, description string, data any) {

@@ -6,6 +6,50 @@ This package implements the libdns interfaces for the [Mijn Host API](https://mi
 
 To authenticate, you need to create an api key [here](https://mijn.host/cp/account/api/).
 
+The key can be a personal access token (`mh_pat_...`, scope `domains:write`) or
+an older API key.
+
+## How records are changed
+
+The operations come from
+[libdns-provider](https://github.com/pbergman/libdns-provider). How its changes
+are written to the zone is set with `ClientControl`, or `client_control_mode` in
+JSON:
+
+| Mode | JSON value | Writes |
+| --- | --- | --- |
+| `client.RecordLevelControl` (default) | `0` | Records are added (`POST`) and deleted (`DELETE`) one at a time. |
+| `client.FullZoneControl` | `1`, `"full_zone_control"` | The whole zone is replaced with one `PUT`. |
+
+```go
+p := &mijnhost.Provider{
+	ApiKey:        "***************************",
+	ClientControl: client.FullZoneControl, // import "github.com/libdns/mijnhost/client"
+}
+```
+
+The strings are lower case (`full_zone_control`, `full zone control`, `fullzone`
+and similar). Any other string selects record level control.
+
+With record level control, records the provider was not asked to change are not
+touched. A change is a delete followed by an add, so a record set can be empty
+in between. A call with several records is not atomic: when it fails, part of
+the changes may have been made.
+
+Full zone control needs fewer requests, but writes every record of the zone back
+as it was read. A change made by another program in the meantime is lost. So is
+one made by another `Provider` in the same program, because each has its own
+lock. Use it only when a single `Provider` writes the zone.
+
+The API refuses a `PUT` without records, so when no record would be left, the
+records are deleted one at a time.
+
+In both modes:
+
+- Adding a value that already exists is an error, except for `_acme-challenge`
+  TXT records, so that an interrupted certificate request can be tried again.
+- Reading a zone fails when it holds a record that `libdns` cannot parse.
+
 ## Example
 
 Here's a minimal example of how to get all your DNS records using this `libdns` provider
@@ -78,7 +122,6 @@ To enable debugging, simply set the `debugging` property to `true`:
 [c] GET /api/v2/domains/example.nl/dns HTTP/1.1
 [c] Host: mijn.host
 [c] Accept: application/json
-[c] Api-Key: ***************************
 [c] Content-Type: application/json
 [c] User-Agent: libdns-client/1.0
 [c] 
@@ -114,15 +157,16 @@ This will by default write to stdout but can set to any `io.Writer` by also sett
 
 ## Testing
 
-This library comes with a test suite that verifies the interface by creating a few test records, validating them, and then removing those records. To run the tests, you can use:
+`go test` runs against a fake API and needs no key.
+
+### Provider integration tests
+
+To also run the test suite against the real API, name a zone that holds nothing
+important. The suite creates and deletes records in it:
 
 ```shell
-API_KEY=<MIJN_HOST_KEY> go test
+API_KEY=<MIJN_HOST_KEY> ZONE=example.nl. go test -run 'TestProvider$' -v
 ```
 
-Or run more verbose test to dump all api requests and responses: 
-
-```shell
-API_KEY=<MIJN_HOST_KEY> DEBUG=1 go test -v 
-```
-
+Set `DEBUG` to log the API calls: `1` for one line per request, `2` adds the
+headers and `3` the bodies. The key is not logged.
