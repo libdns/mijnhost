@@ -15,6 +15,7 @@ import (
 type Client interface {
 	provider.Client
 	provider.ZoneAwareClient
+	provider.FlagAwareClient
 }
 
 type Provider struct {
