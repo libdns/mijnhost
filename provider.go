@@ -15,6 +15,7 @@ import (
 type Client interface {
 	provider.Client
 	provider.ZoneAwareClient
+	provider.FlagAwareClient
 }
 
 type Provider struct {
@@ -34,6 +35,13 @@ type Provider struct {
 	// among connected agents in the API panel.
 	UserAgent string `json:"user_agent"`
 
+	// ClientFlags controls optional client behavior, including strict record
+	// normalization. Defaults to StrictServiceBinding when unset (zero).
+	// Set to -1 to disable all strict normalization flags.
+	// See ClientFlag documentation for available flags:
+	// https://github.com/pbergman/libdns-provider/blob/master/client.go#L11
+	ClientFlags int32 `json:"client_flags"`
+
 	client Client
 	mutex  sync.RWMutex
 	once   sync.Once
@@ -47,6 +55,13 @@ func (p *Provider) init() {
 
 	if nil == p.DebugOut {
 		p.DebugOut = os.Stdout
+	}
+
+	switch p.ClientFlags {
+	case -1:
+		p.ClientFlags = 0
+	case 0:
+		p.ClientFlags = int32(provider.StrictServiceBinding)
 	}
 
 	if "" == p.UserAgent {

@@ -112,4 +112,5 @@ func (a *ApiClient) GetDNSList(ctx context.Context, zone string) ([]libdns.Recor
 var (
 	_ provider.Client          = (*ApiClient)(nil)
 	_ provider.ZoneAwareClient = (*ApiClient)(nil)
+	_ provider.FlagAwareClient = (*ApiClient)(nil)
 )

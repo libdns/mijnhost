@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/pbergman/http-client-utils"
+	"github.com/pbergman/libdns-provider"
 )
 
 func NewApiClient(x ApiClientConfig) *ApiClient {
@@ -39,6 +40,7 @@ func NewApiClient(x ApiClientConfig) *ApiClient {
 
 	return &ApiClient{
 		buffer: pool,
+		flags:  x.GetFlags(),
 		client: &http.Client{
 			Transport: transporter,
 		},
@@ -47,7 +49,12 @@ func NewApiClient(x ApiClientConfig) *ApiClient {
 
 type ApiClient struct {
 	client *http.Client
+	flags  provider.ClientFlag
 	buffer *clientutils.BufferPool
+}
+
+func (a *ApiClient) Flags() provider.ClientFlag {
+	return a.flags
 }
 
 func (a *ApiClient) toDnsPath(domain string) string {

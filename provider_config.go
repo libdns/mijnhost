@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/pbergman/http-client-utils"
+	provider "github.com/pbergman/libdns-provider"
 )
 
 func DefaultApiBaseUri() *ApiBaseUri {
@@ -65,4 +66,13 @@ func (p *Provider) SetDebug(level clientutils.OutputLevel, writer io.Writer) {
 
 func (c *Provider) GetUserAgent() string {
 	return c.UserAgent
+}
+
+func (c *Provider) GetFlags() provider.ClientFlag {
+
+	if c.ClientFlags < 0 {
+		return 0
+	}
+
+	return provider.ClientFlag(uint16(c.ClientFlags))
 }
