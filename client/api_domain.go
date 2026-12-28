@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/pbergman/libdns-provider"
@@ -27,12 +28,15 @@ func (d *Domain) Name() string {
 func (a *ApiClient) Domains(ctx context.Context) ([]provider.Domain, error) {
 
 	var object struct {
-		status
 		Data *domainsData `json:"data"`
 	}
 
 	if err := a.fetch(ctx, "domains", http.MethodGet, nil, &object); err != nil {
 		return nil, err
+	}
+
+	if object.Data == nil {
+		return nil, errors.New("mijn.host: response without data")
 	}
 
 	var domains = make([]provider.Domain, len(object.Data.Domains))
